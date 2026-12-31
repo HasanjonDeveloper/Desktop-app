@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <title>Media</title>
+  <link rel="stylesheet" href="css/common.css">
+  <link rel="stylesheet" href="css/media.css">
+</head>
+<body class="popup-body">
+  <div class="card media-card" id="card">
+    <div class="track">
+      <div class="album g-album">
+        <img id="artIcon" src="assets/note-large.svg" width="32" height="32" alt="">
+        <img id="artImg" class="art-img" alt="" hidden>
+      </div>
+      <div class="t-text">
+        <div class="t-title ellipsis" id="title">Hech narsa ijro etilmayapti</div>
+        <div class="t-artist ellipsis" id="artist">Brauzer, Spotify yoki pleyerda musiqa yoqing</div>
+        <div class="t-gap"></div>
+        <div class="t-source" id="source" hidden></div>
+      </div>
+    </div>
+
+    <div class="pin-wrap">
+      <button class="pin" id="pin" aria-label="Qadash">
+        <img class="off" src="assets/pin.svg" width="21" height="21" alt="">
+        <img class="on" src="assets/pin-on.svg" width="15" height="15" alt="">
+      </button>
+      <div class="tip" id="tip"></div>
+    </div>
+
+    <div class="progress">
+      <div class="bar-track seek" id="seek"><div class="bar-fill" id="seekFill"></div></div>
+      <div class="times"><span id="pos">0:00</span><span id="dur">0:00</span></div>
+    </div>
+
+    <div class="controls">
+      <button class="c-sm" id="shuffle" title="Aralash"><img src="assets/shuffle.svg" width="17.6" height="17.6" alt=""></button>
+      <button class="c-md" id="prev" title="Oldingi"><img src="assets/prev.svg" width="20.9" height="20.9" alt=""></button>
+      <button class="c-lg" id="play" title="Ijro / pauza"><img id="playIcon" src="assets/play.svg" width="24" height="24" alt=""></button>
+      <button class="c-md" id="next" title="Keyingi"><img src="assets/next.svg" width="20.9" height="20.9" alt=""></button>
+      <button class="c-sm" id="repeat" title="Takrorlash"><img src="assets/repeat.svg" width="17.6" height="17.6" alt=""><span class="one" id="repeatOne">1</span></button>
+    </div>
+
+    <div class="volume">
+      <button class="vol-btn" id="mute" title="Ovozni o'chirish / yoqish"><img src="assets/volume.svg" width="18" height="18" alt=""></button>
+      <div class="bar-track vol" id="vol"><div class="bar-fill" id="volFill"></div></div>
+    </div>
+  </div>
+  <div class="pinned-badge" id="badge">Qadalgan · barcha oynalar ustida</div>
+
+  <script src="js/common.js"></script>
+  <script src="js/media.js"></script>
+</body>
+</html>

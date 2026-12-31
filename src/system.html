@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="uz">
+<head>
+  <meta charset="utf-8">
+  <title>Tizim holati</title>
+  <link rel="stylesheet" href="css/common.css">
+  <link rel="stylesheet" href="css/system.css">
+</head>
+<body class="popup-body">
+  <div class="card sys-card" id="card">
+    <div class="head">
+      <div class="h-title">Tizim holati</div>
+      <div class="h-right">
+        <div class="live"><span class="dot"></span>Jonli</div>
+        <div class="pin-wrap">
+          <button class="pin" id="pin" aria-label="Qadash">
+            <img class="off" src="assets/pin.svg" width="21" height="21" alt="">
+            <img class="on" src="assets/pin-on.svg" width="15" height="15" alt="">
+          </button>
+          <div class="tip" id="tip"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="block">
+      <div class="row"><span class="label">Protsessor</span><span class="val" id="cpuVal">–</span></div>
+      <svg class="graph" id="graph" width="324" height="56" viewBox="0 0 324 56">
+        <defs>
+          <linearGradient id="gArea" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stop-color="#a78bfa" stop-opacity="0.35"/>
+            <stop offset="1" stop-color="#a78bfa" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        <path id="area" fill="url(#gArea)" d=""/>
+        <path id="line" fill="none" stroke="#a78bfa" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" d=""/>
+      </svg>
+    </div>
+
+    <div class="block">
+      <div class="row"><span class="label">Xotira</span><span class="val" id="memVal">–</span></div>
+      <div class="bar-track meter"><div class="bar-fill mem" id="memFill"></div></div>
+    </div>
+
+    <div id="disks"></div>
+
+    <div class="divider"></div>
+
+    <div class="foot">
+      <div class="f-item"><div class="f-label">Yuklab olish</div><div class="f-val" id="down">↓ –</div></div>
+      <div class="f-item"><div class="f-label">Yuborish</div><div class="f-val" id="up">↑ –</div></div>
+      <div class="f-item right"><div class="f-label">Harorat</div><div class="f-val" id="temp" title="Windows haroratni ko'rsatmasa, chiziqcha turadi">–</div></div>
+    </div>
+  </div>
+  <div class="pinned-badge" id="badge">Qadalgan · barcha oynalar ustida</div>
+
+  <script src="js/common.js"></script>
+  <script src="js/system.js"></script>
+</body>
+</html>
