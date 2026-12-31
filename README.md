@@ -3,8 +3,15 @@
 Windows 11 taskbari ustida suzib turadigan ixcham "pill" panel: ilovalar, hozir ijro etilayotgan musiqa,
 tizim ko'rsatkichlari (CPU, RAM, disk) va soat. Dizayn: Figma'dagi "Taskbar ilovasi – pill panel dizayni".
 
-Ilova asl taskbarni almashtirmaydi va tizim fayllari yoki reyestrga tegmaydi. U oddiy dastur:
-o'zining shaffof oynalarini ochadi, yopsangiz hammasi joyiga qaytadi.
+Oddiy rejimda ilova asl taskbarga tegmaydi: u o'zining shaffof oynalarini ochadi, yopsangiz hammasi joyiga qaytadi.
+
+**Asosiy bar rejimi** (panelda o'ng tugma → "Asosiy bar rejimi"): asl taskbar yashiriladi va panel uning
+o'rnini egallaydi. Panelda Start tugmasi, ochiq oynalar ro'yxati, tezkor sozlamalar (Win+A) va tray
+ikonkalari uchun asl taskbarni bir zum ko'rsatadigan tugma paydo bo'ladi; soat bosilsa bildirishnomalar
+(Win+N) ochiladi. Rejim o'chirilsa yoki ilovadan chiqilsa, taskbar va uning "avtomatik yashirish"
+sozlamasi avvalgi holiga qaytadi. Agar ilova kutilmaganda yopilib, taskbar ko'rinmay qolsa: ilovani qayta
+oching va rejimni o'chiring, yoki Sozlamalar → Shaxsiylashtirish → Taskbar → "Taskbarni avtomatik yashirish"
+belgisini olib tashlang.
 
 ## Imkoniyatlar
 

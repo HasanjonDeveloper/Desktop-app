@@ -117,3 +117,53 @@ body {
 .media.swipe-right .m-text { transform: translateX(14px); opacity: 0; }
 .time { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .date { font-size: 11px; color: var(--text-dim); white-space: nowrap; }
+
+/* ---------- Asosiy bar rejimi ---------- */
+body:not(.main-mode) .main-only { display: none !important; }
+body.main-mode .float-only { display: none !important; }
+
+.start { background: rgba(255, 255, 255, 0.1); }
+.start:hover { background: rgba(167, 139, 250, 0.35); }
+
+.wins { gap: 4px; padding: 0 8px; }
+.win-list { display: flex; gap: 4px; }
+.win {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  position: relative;
+  font-size: 14px;
+  font-weight: 700;
+}
+.win:hover { background: rgba(255, 255, 255, 0.1); }
+.win img { width: 26px; height: 26px; }
+.win .letter {
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.win::after {
+  content: "";
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  width: 6px;
+  height: 3px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.45);
+  transform: translateX(-50%);
+  transition: width 0.2s ease, background-color 0.2s ease;
+}
+.win.active { background: rgba(255, 255, 255, 0.12); }
+.win.active::after { width: 16px; background: var(--accent); }
+.win.minimized img { opacity: 0.6; }
+.wins-empty { font-size: 11px; color: var(--text-mute); padding: 0 8px; white-space: nowrap; }
+.wins.has-items .wins-empty { display: none; }
+.more { font-size: 12px; font-weight: 600; color: var(--text-dim); padding: 0 6px; }
+
+.mini { width: 28px; height: 28px; border-radius: 14px; }
+.mini:hover { background: rgba(255, 255, 255, 0.12); }
+body.main-mode .clock-text { cursor: pointer; }

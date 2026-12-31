@@ -54,14 +54,25 @@ fn win_work_area() -> Option<Rect> {
 }
 
 /// Barni ekran pastida, taskbar ustida o'rtaga qo'yadi.
+/// "Asosiy bar" rejimida esa ekranning eng pastiga, asl taskbar o'rniga qo'yadi.
 pub fn place_bar(app: &AppHandle) {
     let Some(bar) = app.get_webview_window("bar") else { return };
-    let area = work_area(app);
-    if let Ok(size) = bar.outer_size() {
-        let x = area.left + ((area.right - area.left) - size.width as i32) / 2;
-        let y = area.bottom - size.height as i32;
-        let _ = bar.set_position(PhysicalPosition::new(x, y));
-    }
+    let Ok(size) = bar.outer_size() else { return };
+    let area = if crate::settings::get(app).main_mode {
+        match bar.current_monitor().ok().flatten().or_else(|| app.primary_monitor().ok().flatten()) {
+            Some(m) => {
+                let p = m.position();
+                let s = m.size();
+                Rect { left: p.x, top: p.y, right: p.x + s.width as i32, bottom: p.y + s.height as i32 }
+            }
+            None => work_area(app),
+        }
+    } else {
+        work_area(app)
+    };
+    let x = area.left + ((area.right - area.left) - size.width as i32) / 2;
+    let y = area.bottom - size.height as i32;
+    let _ = bar.set_position(PhysicalPosition::new(x, y));
 }
 
 pub fn show_bar(app: &AppHandle) {
@@ -91,7 +102,11 @@ pub fn toggle_bar(app: &AppHandle) {
 #[tauri::command]
 pub fn fit_bar(app: AppHandle, width: f64) {
     let Some(bar) = app.get_webview_window("bar") else { return };
-    let w = (width + 40.0).clamp(300.0, 1800.0);
+    let max = match (bar.current_monitor(), bar.scale_factor()) {
+        (Ok(Some(m)), Ok(k)) => m.size().width as f64 / k - 8.0,
+        _ => 1800.0,
+    };
+    let w = (width + 40.0).clamp(300.0, max.max(300.0));
     let _ = bar.set_size(LogicalSize::new(w, BAR_HEIGHT));
     place_bar(&app);
 }
@@ -111,14 +126,17 @@ pub fn show_no_activate(w: &WebviewWindow) {
     let _ = w.show();
 }
 
-#[cfg(windows)]
-fn hwnd(w: &WebviewWindow) -> Option<windows::Win32::Foundation::HWND> {
+/// Oynaning Windows identifikatori (HWND) raqam ko'rinishida.
+pub fn hwnd_raw(w: &WebviewWindow) -> Option<usize> {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     let handle = w.window_handle().ok()?;
     match handle.as_raw() {
-        RawWindowHandle::Win32(h) => Some(windows::Win32::Foundation::HWND(
-            h.hwnd.get() as *mut core::ffi::c_void,
-        )),
+        RawWindowHandle::Win32(h) => Some(h.hwnd.get() as usize),
         _ => None,
     }
+}
+
+#[cfg(windows)]
+fn hwnd(w: &WebviewWindow) -> Option<windows::Win32::Foundation::HWND> {
+    hwnd_raw(w).map(|h| windows::Win32::Foundation::HWND(h as *mut core::ffi::c_void))
 }

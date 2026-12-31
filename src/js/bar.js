@@ -54,6 +54,7 @@ function renderApps(list) {
     });
     b.addEventListener("contextmenu", async (e) => {
       e.preventDefault();
+      e.stopPropagation();
       if (confirm(`"${a.name}" paneldan olib tashlansinmi?`)) {
         renderApps(await invoke("remove_app", { id: a.id }));
       }
@@ -63,7 +64,11 @@ function renderApps(list) {
 }
 invoke("list_apps").then(renderApps);
 $("#add").addEventListener("click", async () => renderApps(await invoke("add_app")));
-document.addEventListener("contextmenu", (e) => e.preventDefault());
+// O'ng tugma: panel menyusi (asosiy bar rejimi, qadash, yangilash, chiqish).
+document.addEventListener("contextmenu", (e) => {
+  e.preventDefault();
+  invoke("show_bar_menu");
+});
 
 /* ---------- Media ---------- */
 const mediaEl = $("#media");
@@ -202,3 +207,70 @@ function renderBarPin(p) {
 barPin.addEventListener("click", async () => renderBarPin(await invoke("set_bar_pinned", { pinned: !barPin.classList.contains("pinned") })));
 listen("bar-pin-changed", (e) => renderBarPin(e.payload.pinned));
 invoke("get_bar_pinned").then(renderBarPin);
+
+/* ---------- Asosiy bar rejimi: Start, ochiq oynalar, tray ---------- */
+function setMainMode(on) {
+  document.body.classList.toggle("main-mode", on);
+}
+invoke("get_main_mode").then(setMainMode);
+listen("main-mode", (e) => setMainMode(e.payload.on));
+
+$("#start").addEventListener("click", () => invoke("open_start"));
+$("#quick").addEventListener("click", () => invoke("open_shell", { what: "quick" }));
+$("#peek").addEventListener("click", () => invoke("peek_taskbar"));
+$(".clock-text").addEventListener("click", () => {
+  if (document.body.classList.contains("main-mode")) invoke("open_shell", { what: "notifications" });
+});
+
+const MAX_WINS = 10;
+const iconCache = new Map();
+const PALETTE = ["violet", "blue", "pink", "green", "amber", "cyan"];
+
+async function iconFor(exe) {
+  if (!exe) return null;
+  if (iconCache.has(exe)) return iconCache.get(exe);
+  const url = await invoke("get_icon", { exe });
+  if (url) iconCache.set(exe, url);
+  return url;
+}
+
+function appName(w) {
+  const file = (w.exe || "").split("\\").pop().replace(/\.exe$/i, "");
+  return file || w.title;
+}
+
+async function renderWindows(list) {
+  const box = $("#winList");
+  const shown = list.slice(0, MAX_WINS);
+  $("#wins").classList.toggle("has-items", list.length > 0);
+  const nodes = [];
+  for (const w of shown) {
+    const b = document.createElement("button");
+    b.className = "win" + (w.active ? " active" : "") + (w.minimized ? " minimized" : "");
+    b.title = w.title;
+    const url = await iconFor(w.exe);
+    if (url) {
+      const img = document.createElement("img");
+      img.src = url;
+      b.appendChild(img);
+    } else {
+      const l = document.createElement("span");
+      const name = appName(w);
+      l.className = `letter g-${PALETTE[name.length % PALETTE.length]}`;
+      l.textContent = name.charAt(0).toUpperCase();
+      b.appendChild(l);
+    }
+    b.addEventListener("click", () => invoke("activate_window", { id: w.id }));
+    nodes.push(b);
+  }
+  if (list.length > MAX_WINS) {
+    const more = document.createElement("span");
+    more.className = "more";
+    more.textContent = `+${list.length - MAX_WINS}`;
+    more.title = list.slice(MAX_WINS).map((w) => w.title).join("\n");
+    nodes.push(more);
+  }
+  box.replaceChildren(...nodes);
+}
+listen("windows", (e) => renderWindows(e.payload));
+invoke("list_windows").then(renderWindows);

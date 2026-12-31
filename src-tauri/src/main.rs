@@ -1,23 +1,25 @@
 // Pill Panel: Windows taskbar ustida suzib turadigan ixcham panel.
-// Ilova taskbarni almashtirmaydi va tizim fayllari yoki reyestrga tegmaydi:
-// u faqat o'zining shaffof oynalarini ochadi, ularni tray menyusidan yopish mumkin.
+// Oddiy rejimda ilova taskbarga tegmaydi: u faqat o'zining shaffof oynalarini ochadi.
+// "Asosiy bar" rejimida (menyudan yoqiladi) asl taskbar yashiriladi va ilovadan
+// chiqqanda yoki rejim o'chirilganda avvalgi holiga qaytariladi.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod apps;
 mod media;
+mod menu;
 mod platform;
 mod popup;
 mod settings;
 mod stats;
+mod taskbar;
 mod toast;
 mod updater;
 
-use tauri::menu::{Menu, MenuItem};
 use tauri::tray::TrayIconBuilder;
-use tauri::Manager;
+use tauri::{Manager, RunEvent};
 
 fn main() {
-    tauri::Builder::default()
+    let app = tauri::Builder::default()
         // Ikkinchi nusxa ochilsa, yangi panel yaratilmaydi, mavjudi ko'rsatiladi.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             platform::show_bar(app);
@@ -29,6 +31,7 @@ fn main() {
         .manage(settings::SettingsState::default())
         .manage(stats::StatsCache::default())
         .manage(media::MediaCtl::new())
+        .manage(taskbar::TaskbarState::default())
         .invoke_handler(tauri::generate_handler![
             apps::list_apps,
             apps::launch_app,
@@ -45,41 +48,45 @@ fn main() {
             platform::fit_bar,
             settings::get_bar_pinned,
             settings::set_bar_pinned,
+            taskbar::get_main_mode,
+            taskbar::list_windows,
+            taskbar::get_icon,
+            taskbar::open_start,
+            taskbar::open_shell,
+            taskbar::activate_window,
+            taskbar::peek_taskbar,
+            menu::show_bar_menu,
         ])
         .on_window_event(popup::on_window_event)
+        .on_menu_event(|app, event| menu::handle(app, event.id().as_ref()))
         .setup(|app| {
             let handle = app.handle().clone();
             *app.state::<settings::SettingsState>().0.lock().unwrap() = settings::load(&handle);
             platform::show_bar(&handle);
+            taskbar::apply(&handle);
             popup::start_hover_watch(handle.clone());
             stats::start(handle.clone());
             media::start(handle.clone());
+            taskbar::start(handle.clone());
             build_tray(app)?;
             updater::spawn_check(handle, false);
             Ok(())
         })
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .expect("Pill Panel ishga tushmadi");
+
+    app.run(|app, event| {
+        // Ilova qanday yopilmasin (menyu, yangilash, Windows'dan chiqish), taskbar qaytariladi.
+        if let RunEvent::Exit = event {
+            taskbar::restore_taskbar(app);
+        }
+    });
 }
 
-/// Tray (soat yonidagi) ikonka: panelni yashirish va ilovadan chiqish shu yerda.
+/// Tray (soat yonidagi) ikonka. Menyu bandlari `menu::handle` da bajariladi.
 fn build_tray(app: &tauri::App) -> tauri::Result<()> {
-    let toggle = MenuItem::with_id(app, "toggle", "Panelni yashirish / ko'rsatish", true, None::<&str>)?;
-    let pin = MenuItem::with_id(app, "pin", "Panelni qadash / bo'shatish", true, None::<&str>)?;
-    let update = MenuItem::with_id(app, "update", "Yangilanishni tekshirish", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Chiqish", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&toggle, &pin, &update, &quit])?;
-
-    let mut tray = TrayIconBuilder::with_id("main")
-        .tooltip("Pill Panel")
-        .menu(&menu)
-        .on_menu_event(|app, event| match event.id().as_ref() {
-            "toggle" => platform::toggle_bar(app),
-            "pin" => settings::toggle_bar_pin(app),
-            "update" => updater::spawn_check(app.clone(), true),
-            "quit" => app.exit(0),
-            _ => {}
-        });
+    let menu = menu::build(app)?;
+    let mut tray = TrayIconBuilder::with_id("main").tooltip("Pill Panel").menu(&menu);
     if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
     }
