@@ -22,6 +22,7 @@ pub fn spawn_check(app: AppHandle, manual: bool) {
 }
 
 fn info(app: &AppHandle, text: &str) {
+    crate::popup::hide_unpinned(app);
     app.dialog()
         .message(text)
         .title("Pill Panel")
@@ -45,6 +46,7 @@ async fn check(app: AppHandle, manual: bool) {
                 "Pill Panel'ning yangi versiyasi bor: {} (hozirgisi {}).\n\nYuklab olib o'rnatamizmi? Panel bir zumga yopilib, qayta ochiladi.",
                 update.version, update.current_version
             );
+            crate::popup::hide_unpinned(&app);
             let yes = app
                 .dialog()
                 .message(text)

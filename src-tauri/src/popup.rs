@@ -32,13 +32,14 @@ struct Inner {
     system: Pop,
     /// Tizim paneli kursor bilan ochilgan bo'lsa, shu bo'lak ustidan chiqqanda yopiladi.
     hover_open: bool,
-    hover_rect: CssRect,
 }
 
 #[derive(Default, Clone, Copy)]
 struct Pop {
     pinned: bool,
     last_auto_hide: Option<Instant>,
+    /// Popup ochilgan bar bo'lagining joyi: kursor shu yerda tursa, popup yopilmaydi.
+    anchor: CssRect,
 }
 
 fn pop<'a>(i: &'a mut Inner, name: &str) -> Option<&'a mut Pop> {
@@ -73,8 +74,13 @@ fn open(app: &AppHandle, win: &WebviewWindow, name: &str, center_x: f64, focus: 
     } else {
         platform::show_no_activate(win);
     }
-    // Panel qadalmagan bo'lsa ham boshqa oynalar ustida ochilsin (bar qadalmagan holatda ham).
-    let _ = win.set_always_on_top(true);
+    // Faqat qadalgan panel boshqa oynalar ustida doim turadi.
+    // Qadalmagan panel oddiy oyna kabi ochiladi, shuning uchun ilovaning xabar oynalarini to'smaydi.
+    let pinned = get_pinned_raw(app, name);
+    let _ = win.set_always_on_top(pinned);
+    if !pinned {
+        platform::bring_to_top(win);
+    }
     let _ = app.emit("popup-shown", json!({ "name": name }));
 }
 
@@ -89,12 +95,15 @@ fn hide(app: &AppHandle, name: &str) {
 
 /// Bo'lak bosilganda: yopiq bo'lsa ochadi, ochiq bo'lsa yopadi.
 #[tauri::command]
-pub fn toggle_popup(app: AppHandle, state: State<PopupState>, name: String, center_x: f64) {
+pub fn toggle_popup(app: AppHandle, state: State<PopupState>, name: String, center_x: f64, rect: Option<CssRect>) {
     let Some(win) = app.get_webview_window(&name) else { return };
     let was_hover = {
         let mut i = state.inner.lock().unwrap();
         let hover = name == "system" && i.hover_open;
         if let Some(p) = pop(&mut i, &name) {
+            if let Some(r) = rect {
+                p.anchor = r;
+            }
             // Shu bosishning o'zi popupni yopgan bo'lsa (fokus yo'qolgani uchun), qayta ochmaymiz.
             if let Some(t) = p.last_auto_hide.take() {
                 if t.elapsed() < Duration::from_millis(350) {
@@ -134,7 +143,7 @@ pub fn hover(app: AppHandle, state: State<PopupState>, rect: CssRect, center_x: 
     {
         let mut i = state.inner.lock().unwrap();
         i.hover_open = true;
-        i.hover_rect = rect;
+        i.system.anchor = rect;
     }
     open(&app, &win, "system", center_x, false);
 }
@@ -143,57 +152,75 @@ fn inside(px: f64, py: f64, x: f64, y: f64, w: f64, h: f64) -> bool {
     px >= x && px <= x + w && py >= y && py <= y + h
 }
 
-/// Har 120 ms da kursorni tekshiradi: kursor bilan ochilgan tizim paneli,
-/// kursor panel va tizim bo'lagidan 350 ms dan ko'p tashqarida tursa, yopiladi.
+/// Har 120 ms da kursorni tekshiradi. Qadalmagan va fokussiz popup (media yoki tizim),
+/// kursor popup va uning bar bo'lagidan 350 ms dan ko'p tashqarida tursa, yopiladi.
+/// Fokusdagi popup esa boshqa joy bosilganda (fokus yo'qolganda) yopiladi.
+/// Ikkalasi birga ishlagani uchun popup hech qachon ochiq qolib ketmaydi.
 pub fn start_hover_watch(app: AppHandle) {
     std::thread::spawn(move || {
-        let mut outside_since: Option<Instant> = None;
+        let mut outside: [Option<Instant>; 2] = [None, None];
         loop {
             std::thread::sleep(Duration::from_millis(120));
-            let st = app.state::<PopupState>();
-            let (active, rect) = {
-                let i = st.inner.lock().unwrap();
-                (i.hover_open && !i.system.pinned, i.hover_rect)
-            };
-            if !active {
-                outside_since = None;
-                continue;
-            }
-            let (Some(win), Some(bar)) = (app.get_webview_window("system"), app.get_webview_window("bar")) else {
-                continue;
-            };
-            if !win.is_visible().unwrap_or(false) || win.is_focused().unwrap_or(false) {
-                outside_since = None;
-                continue;
-            }
-            let Ok(cur) = app.cursor_position() else { continue };
-            let over_popup = match (win.outer_position(), win.outer_size()) {
-                (Ok(p), Ok(s)) => inside(cur.x, cur.y, p.x as f64, p.y as f64, s.width as f64, s.height as f64),
-                _ => false,
-            };
-            let over_seg = match (bar.outer_position(), bar.scale_factor()) {
-                (Ok(p), Ok(k)) => inside(
-                    cur.x,
-                    cur.y,
-                    p.x as f64 + rect.x * k,
-                    // Bo'lak bilan panel orasidagi kichik bo'shliqni ham "ichkari" deb hisoblaymiz.
-                    p.y as f64 + (rect.y - 24.0) * k,
-                    rect.w * k,
-                    (rect.h + 24.0) * k,
-                ),
-                _ => false,
-            };
-            if over_popup || over_seg {
-                outside_since = None;
-            } else {
-                let t = *outside_since.get_or_insert_with(Instant::now);
-                if t.elapsed() >= Duration::from_millis(350) {
-                    outside_since = None;
-                    hide(&app, "system");
+            for (idx, name) in ["media", "system"].iter().enumerate() {
+                let (pinned, rect) = {
+                    let st = app.state::<PopupState>();
+                    let mut i = st.inner.lock().unwrap();
+                    match pop(&mut i, name) {
+                        Some(p) => (p.pinned, p.anchor),
+                        None => continue,
+                    }
+                };
+                let (Some(win), Some(bar)) = (app.get_webview_window(name), app.get_webview_window("bar")) else {
+                    continue;
+                };
+                if pinned || !win.is_visible().unwrap_or(false) || win.is_focused().unwrap_or(false) {
+                    outside[idx] = None;
+                    continue;
+                }
+                let Some((cx, cy)) = platform::cursor() else { continue };
+                let over_popup = match (win.outer_position(), win.outer_size()) {
+                    (Ok(p), Ok(s)) => inside(cx, cy, p.x as f64, p.y as f64, s.width as f64, s.height as f64),
+                    _ => false,
+                };
+                let over_seg = match (bar.outer_position(), bar.scale_factor()) {
+                    (Ok(p), Ok(k)) => inside(
+                        cx,
+                        cy,
+                        p.x as f64 + rect.x * k,
+                        // Bo'lak bilan popup orasidagi kichik bo'shliqni ham "ichkari" deb hisoblaymiz.
+                        p.y as f64 + (rect.y - 24.0) * k,
+                        rect.w * k,
+                        (rect.h + 24.0) * k,
+                    ),
+                    _ => false,
+                };
+                if over_popup || over_seg {
+                    outside[idx] = None;
+                } else {
+                    let t = *outside[idx].get_or_insert_with(Instant::now);
+                    if t.elapsed() >= Duration::from_millis(350) {
+                        outside[idx] = None;
+                        hide(&app, name);
+                    }
                 }
             }
         }
     });
+}
+
+/// Ilovaning xabar oynasi ochilishidan oldin qadalmagan popuplarni yopadi.
+pub fn hide_unpinned(app: &AppHandle) {
+    for name in ["media", "system"] {
+        if !get_pinned_raw(app, name) {
+            hide(app, name);
+        }
+    }
+}
+
+fn get_pinned_raw(app: &AppHandle, name: &str) -> bool {
+    let st = app.state::<PopupState>();
+    let mut i = st.inner.lock().unwrap();
+    pop(&mut i, name).map(|p| p.pinned).unwrap_or(false)
 }
 
 /// Pin: qadalsa panel barcha oynalar ustida turadi va o'zi yopilmaydi.
@@ -207,6 +234,9 @@ pub fn set_pinned(app: AppHandle, state: State<PopupState>, name: String, pinned
         if name == "system" && !pinned {
             i.hover_open = false;
         }
+    }
+    if let Some(w) = app.get_webview_window(&name) {
+        let _ = w.set_always_on_top(pinned);
     }
     let _ = app.emit("pin-changed", json!({ "name": name, "pinned": pinned }));
     pinned

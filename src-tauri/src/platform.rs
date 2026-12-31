@@ -140,3 +140,32 @@ pub fn hwnd_raw(w: &WebviewWindow) -> Option<usize> {
 fn hwnd(w: &WebviewWindow) -> Option<windows::Win32::Foundation::HWND> {
     hwnd_raw(w).map(|h| windows::Win32::Foundation::HWND(h as *mut core::ffi::c_void))
 }
+
+/// Kursor joyi (fizik piksellarda).
+pub fn cursor() -> Option<(f64, f64)> {
+    #[cfg(windows)]
+    {
+        use windows::Win32::Foundation::POINT;
+        use windows::Win32::UI::WindowsAndMessaging::GetCursorPos;
+        let mut pt = POINT::default();
+        unsafe { GetCursorPos(&mut pt).ok()? };
+        Some((pt.x as f64, pt.y as f64))
+    }
+    #[cfg(not(windows))]
+    None
+}
+
+/// Oynani fokusni olmasdan boshqa oddiy oynalar ustiga chiqaradi.
+pub fn bring_to_top(w: &WebviewWindow) {
+    #[cfg(windows)]
+    if let Some(h) = hwnd(w) {
+        use windows::Win32::UI::WindowsAndMessaging::{
+            SetWindowPos, HWND_TOP, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
+        };
+        unsafe {
+            let _ = SetWindowPos(h, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = w;
+}

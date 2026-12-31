@@ -33,6 +33,7 @@ pub fn handle(app: &AppHandle, id: &str) {
                 taskbar::set_main_mode(app, false);
             } else {
                 let app = app.clone();
+                crate::popup::hide_unpinned(&app);
                 std::thread::spawn(move || {
                     let yes = app
                         .dialog()

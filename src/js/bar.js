@@ -19,6 +19,11 @@ new ResizeObserver(() => {
   }
 }).observe(barEl);
 
+function rectOf(el) {
+  const r = el.getBoundingClientRect();
+  return { x: r.left, y: r.top, w: r.width, h: r.height };
+}
+
 function centerOf(el) {
   const r = el.getBoundingClientRect();
   return r.left + r.width / 2;
@@ -75,7 +80,7 @@ const mediaEl = $("#media");
 let swiped = false;
 mediaEl.addEventListener("click", () => {
   if (swiped) { swiped = false; return; }
-  invoke("toggle_popup", { name: "media", centerX: centerOf(mediaEl) });
+  invoke("toggle_popup", { name: "media", centerX: centerOf(mediaEl), rect: rectOf(mediaEl) });
 });
 
 /* Swipe: media bo'lagida chapga suring = keyingi qo'shiq, o'ngga = oldingi.
@@ -162,11 +167,8 @@ rings.cpu.innerHTML = ringSvg("#a78bfa");
 rings.ram.innerHTML = ringSvg("#f0abfc");
 rings.disk.innerHTML = ringSvg("#22d3ee");
 
-sysEl.addEventListener("mouseenter", () => {
-  const r = sysEl.getBoundingClientRect();
-  invoke("hover", { rect: { x: r.left, y: r.top, w: r.width, h: r.height }, centerX: centerOf(sysEl) });
-});
-sysEl.addEventListener("click", () => invoke("toggle_popup", { name: "system", centerX: centerOf(sysEl) }));
+sysEl.addEventListener("mouseenter", () => invoke("hover", { rect: rectOf(sysEl), centerX: centerOf(sysEl) }));
+sysEl.addEventListener("click", () => invoke("toggle_popup", { name: "system", centerX: centerOf(sysEl), rect: rectOf(sysEl) }));
 
 function renderStats(s) {
   updateRing(rings.cpu, s.cpu / 100);
