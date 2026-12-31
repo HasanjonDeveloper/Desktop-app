@@ -4,9 +4,6 @@ const card = $("#card");
 setupPopup("system", card);
 setupPin("system", $("#pin"), $("#badge"), $("#tip"));
 
-// Kursor panel ustida turganda yopilmasin
-card.addEventListener("mouseenter", () => invoke("hover", { zone: "popup", inside: true }));
-card.addEventListener("mouseleave", () => invoke("hover", { zone: "popup", inside: false }));
 
 const W = 324;
 const H = 56;

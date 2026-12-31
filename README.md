@@ -16,6 +16,10 @@ o'zining shaffof oynalarini ochadi, yopsangiz hammasi joyiga qaytadi.
 - **Tizim:** kursor olib borilsa protsessor grafigi (60 soniya), xotira, disklar, internet tezligi, harorat.
 - **Pin (qadash):** media va tizim panelining burchagidagi tugma. Qadalsa, panel barcha oynalar ustida
   turadi. Qayta bosilsa, odatiy holatga qaytadi va boshqa joy bosilganda yopiladi.
+- **Panelni qadash:** soat yonidagi pin. Qadalmagan panel oddiy oyna kabi boshqa dasturlar ortida
+  qoladi, qadalsa barcha oynalar ustida turadi. Tray menyusida ham bor.
+- **Swipe:** media bo'lagida chapga suring = keyingi qo'shiq, o'ngga = oldingi. G'ildirak bilan ovoz o'zgaradi.
+- **Tepadan tushadigan xabar:** qo'shiq almashganda ekran tepasidan kichik xabar tushadi.
 - **Avtomatik yangilash:** ishga tushganda GitHub'dagi so'nggi relizni tekshiradi, "Yangilash bor" deb
   so'raydi va rozi bo'lsangiz o'rnatadi. Fayl imzosi tekshiriladi.
 

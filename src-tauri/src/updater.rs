@@ -67,7 +67,13 @@ async fn check(app: AppHandle, manual: bool) {
         }
         Err(e) => {
             if manual {
-                info(&app, &format!("Yangilanishni tekshirib bo'lmadi: {e}"));
+                let msg = e.to_string();
+                if msg.contains("release JSON") || msg.contains("404") {
+                    // GitHub'da hali yangilash fayli (latest.json) bilan reliz chiqmagan.
+                    info(&app, "Hozircha yangi versiya chiqarilmagan. Sizda so'nggi versiya turibdi.");
+                } else {
+                    info(&app, &format!("Yangilanishni tekshirib bo'lmadi: {msg}"));
+                }
             }
         }
     }

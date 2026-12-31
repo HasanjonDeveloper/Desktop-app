@@ -2,6 +2,13 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Panel oynalari uchun ruxsatlar",
-  "windows": ["bar", "media", "system"],
-  "permissions": ["core:default"]
+  "windows": [
+    "bar",
+    "media",
+    "system",
+    "toast"
+  ],
+  "permissions": [
+    "core:default"
+  ]
 }

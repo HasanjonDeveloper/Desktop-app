@@ -67,7 +67,55 @@ document.addEventListener("contextmenu", (e) => e.preventDefault());
 
 /* ---------- Media ---------- */
 const mediaEl = $("#media");
-mediaEl.addEventListener("click", () => invoke("toggle_popup", { name: "media", centerX: centerOf(mediaEl) }));
+let swiped = false;
+mediaEl.addEventListener("click", () => {
+  if (swiped) { swiped = false; return; }
+  invoke("toggle_popup", { name: "media", centerX: centerOf(mediaEl) });
+});
+
+/* Swipe: media bo'lagida chapga suring = keyingi qo'shiq, o'ngga = oldingi.
+   Sichqoncha bilan sudrab, sensorli ekranda barmoq bilan yoki touchpad'da ikki barmoq bilan ishlaydi.
+   G'ildirakni yuqoriga/pastga aylantirsangiz ovoz o'zgaradi. */
+let swipeStart = null;
+function swipeTrack(dir) {
+  const cls = dir === "next" ? "swipe-left" : "swipe-right";
+  mediaEl.classList.add(cls);
+  setTimeout(() => mediaEl.classList.remove(cls), 220);
+  invoke("media_command", { cmd: dir });
+}
+mediaEl.addEventListener("pointerdown", (e) => {
+  if (e.target.closest(".ctl")) return;
+  swipeStart = { x: e.clientX, y: e.clientY };
+});
+mediaEl.addEventListener("pointerup", (e) => {
+  if (!swipeStart) return;
+  const dx = e.clientX - swipeStart.x;
+  const dy = e.clientY - swipeStart.y;
+  swipeStart = null;
+  if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+    swiped = true;
+    swipeTrack(dx < 0 ? "next" : "prev");
+  }
+});
+mediaEl.addEventListener("pointercancel", () => { swipeStart = null; });
+
+let wheelX = 0;
+let wheelLock = 0;
+let volume = null;
+mediaEl.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+    wheelX += e.deltaX;
+    if (Math.abs(wheelX) > 60 && Date.now() > wheelLock) {
+      swipeTrack(wheelX > 0 ? "next" : "prev");
+      wheelX = 0;
+      wheelLock = Date.now() + 700;
+    }
+  } else if (typeof volume === "number") {
+    volume = Math.min(1, Math.max(0, volume + (e.deltaY < 0 ? 0.04 : -0.04)));
+    invoke("media_command", { cmd: "volume", value: volume });
+  }
+}, { passive: false });
 for (const [id, cmd] of [["prev", "prev"], ["play", "toggle"], ["next", "next"]]) {
   $("#" + id).addEventListener("click", (e) => {
     e.stopPropagation();
@@ -77,6 +125,7 @@ for (const [id, cmd] of [["prev", "prev"], ["play", "toggle"], ["next", "next"]]
 
 let lastArt = null;
 function renderMedia(m) {
+  if (typeof m.volume === "number") volume = m.volume;
   mediaEl.classList.toggle("idle", !m.active);
   mediaEl.classList.toggle("playing", m.active && m.playing);
   $("#mTitle").textContent = m.active ? m.title : "Hech narsa ijro etilmayapti";
@@ -108,8 +157,10 @@ rings.cpu.innerHTML = ringSvg("#a78bfa");
 rings.ram.innerHTML = ringSvg("#f0abfc");
 rings.disk.innerHTML = ringSvg("#22d3ee");
 
-sysEl.addEventListener("mouseenter", () => invoke("hover", { zone: "bar", inside: true, centerX: centerOf(sysEl) }));
-sysEl.addEventListener("mouseleave", () => invoke("hover", { zone: "bar", inside: false }));
+sysEl.addEventListener("mouseenter", () => {
+  const r = sysEl.getBoundingClientRect();
+  invoke("hover", { rect: { x: r.left, y: r.top, w: r.width, h: r.height }, centerX: centerOf(sysEl) });
+});
 sysEl.addEventListener("click", () => invoke("toggle_popup", { name: "system", centerX: centerOf(sysEl) }));
 
 function renderStats(s) {
@@ -139,3 +190,15 @@ function tick() {
 }
 tick();
 setInterval(tick, 1000);
+
+/* ---------- Panelni qadash ---------- */
+const barPin = $("#barPin");
+function renderBarPin(p) {
+  barPin.classList.toggle("pinned", p);
+  barPin.title = p
+    ? "Qadalgan: panel barcha oynalar ustida turadi. Bosib bo'shating"
+    : "Panelni qadash: barcha oynalar ustida turadi";
+}
+barPin.addEventListener("click", async () => renderBarPin(await invoke("set_bar_pinned", { pinned: !barPin.classList.contains("pinned") })));
+listen("bar-pin-changed", (e) => renderBarPin(e.payload.pinned));
+invoke("get_bar_pinned").then(renderBarPin);

@@ -116,6 +116,7 @@ mod win {
         let mut mgr: Option<SessionManager> = None;
         let mut art_key = String::new();
         let mut art: Option<String> = None;
+        let mut last_track: Option<String> = None;
 
         loop {
             // Buyruqlarni kutamiz (eng ko'pi 1 soniya), keyin holatni yangilaymiz.
@@ -147,6 +148,22 @@ mod win {
                 info.volume = Some(v);
                 info.muted = m;
             }
+            // Qo'shiq almashsa, ekran tepasidan xabar tushadi (birinchi tekshiruvda emas).
+            let key = if info.active { format!("{}|{}", info.title, info.artist) } else { String::new() };
+            if let Some(prev) = &last_track {
+                if info.active && *prev != key {
+                    crate::toast::notify(
+                        &app,
+                        crate::toast::Toast {
+                            title: info.title.clone(),
+                            body: info.artist.clone(),
+                            art: info.art.clone(),
+                            kind: "music".into(),
+                        },
+                    );
+                }
+            }
+            last_track = Some(key);
             *app.state::<MediaCtl>().cache.lock().unwrap() = info.clone();
             let _ = app.emit("media", &info);
         }

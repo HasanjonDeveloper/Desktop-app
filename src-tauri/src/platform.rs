@@ -68,7 +68,7 @@ pub fn show_bar(app: &AppHandle) {
     place_bar(app);
     if let Some(bar) = app.get_webview_window("bar") {
         show_no_activate(&bar);
-        let _ = bar.set_always_on_top(true);
+        crate::settings::apply_bar_pin(app);
     }
 }
 
@@ -76,7 +76,7 @@ pub fn toggle_bar(app: &AppHandle) {
     let Some(bar) = app.get_webview_window("bar") else { return };
     if bar.is_visible().unwrap_or(false) {
         let _ = bar.hide();
-        for name in ["media", "system"] {
+        for name in ["media", "system", "toast"] {
             if let Some(w) = app.get_webview_window(name) {
                 let _ = w.hide();
             }

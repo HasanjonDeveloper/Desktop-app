@@ -1,15 +1,25 @@
 //! Media kartasi va tizim paneli: ochish, yopish, kursor bilan ko'rsatish va qadash (pin).
 //!
-//! Oddiy holatda panel boshqa joy bosilganda yopiladi.
+//! Oddiy holatda panel boshqa joy bosilganda yoki kursor undan chiqib ketganda yopiladi.
 //! Qadalgan holatda panel barcha oynalar ustida turadi va o'zi yopilmaydi.
 
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use serde::Deserialize;
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, State, WebviewWindow, Window, WindowEvent};
 
 use crate::platform::{self, BAR_PAD_TOP};
+
+/// Bar ichidagi bo'lakning joyi (CSS px, bar oynasiga nisbatan).
+#[derive(Deserialize, Clone, Copy, Default, Debug)]
+pub struct CssRect {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
 
 #[derive(Default)]
 pub struct PopupState {
@@ -20,9 +30,9 @@ pub struct PopupState {
 struct Inner {
     media: Pop,
     system: Pop,
-    hover_bar: bool,
-    hover_popup: bool,
-    hover_gen: u64,
+    /// Tizim paneli kursor bilan ochilgan bo'lsa, shu bo'lak ustidan chiqqanda yopiladi.
+    hover_open: bool,
+    hover_rect: CssRect,
 }
 
 #[derive(Default, Clone, Copy)]
@@ -63,15 +73,27 @@ fn open(app: &AppHandle, win: &WebviewWindow, name: &str, center_x: f64, focus: 
     } else {
         platform::show_no_activate(win);
     }
+    // Panel qadalmagan bo'lsa ham boshqa oynalar ustida ochilsin (bar qadalmagan holatda ham).
+    let _ = win.set_always_on_top(true);
     let _ = app.emit("popup-shown", json!({ "name": name }));
+}
+
+fn hide(app: &AppHandle, name: &str) {
+    if let Some(w) = app.get_webview_window(name) {
+        let _ = w.hide();
+    }
+    if name == "system" {
+        app.state::<PopupState>().inner.lock().unwrap().hover_open = false;
+    }
 }
 
 /// Bo'lak bosilganda: yopiq bo'lsa ochadi, ochiq bo'lsa yopadi.
 #[tauri::command]
 pub fn toggle_popup(app: AppHandle, state: State<PopupState>, name: String, center_x: f64) {
     let Some(win) = app.get_webview_window(&name) else { return };
-    {
+    let was_hover = {
         let mut i = state.inner.lock().unwrap();
+        let hover = name == "system" && i.hover_open;
         if let Some(p) = pop(&mut i, &name) {
             // Shu bosishning o'zi popupni yopgan bo'lsa (fokus yo'qolgani uchun), qayta ochmaymiz.
             if let Some(t) = p.last_auto_hide.take() {
@@ -80,9 +102,16 @@ pub fn toggle_popup(app: AppHandle, state: State<PopupState>, name: String, cent
                 }
             }
         }
+        hover
+    };
+    if was_hover {
+        // Kursor bilan ochilgan panel bosilsa, u ochiq qoladi va boshqa joy bosilganda yopiladi.
+        state.inner.lock().unwrap().hover_open = false;
+        let _ = win.set_focus();
+        return;
     }
     if win.is_visible().unwrap_or(false) {
-        let _ = win.hide();
+        hide(&app, &name);
     } else {
         open(&app, &win, &name, center_x, true);
     }
@@ -90,47 +119,78 @@ pub fn toggle_popup(app: AppHandle, state: State<PopupState>, name: String, cent
 
 #[tauri::command]
 pub fn hide_popup(app: AppHandle, name: String) {
-    if let Some(w) = app.get_webview_window(&name) {
-        let _ = w.hide();
-    }
+    hide(&app, &name);
 }
 
-/// Tizim bo'lagi ustiga kursor kelganda panelni ko'rsatadi,
-/// kursor bar va paneldan chiqqach biroz kutib yopadi (qadalmagan bo'lsa).
+/// Tizim bo'lagi ustiga kursor kelganda panelni fokusni olmasdan ko'rsatadi.
+/// Yopish ishini `start_hover_watch` bajaradi: u kursor joyini o'zi kuzatadi,
+/// shuning uchun sichqoncha tez chiqib ketsa ham panel ochiq qolib ketmaydi.
 #[tauri::command]
-pub fn hover(app: AppHandle, state: State<PopupState>, zone: String, inside: bool, center_x: Option<f64>) {
-    let gen = {
-        let mut i = state.inner.lock().unwrap();
-        match zone.as_str() {
-            "bar" => i.hover_bar = inside,
-            "popup" => i.hover_popup = inside,
-            _ => return,
-        }
-        i.hover_gen += 1;
-        i.hover_gen
-    };
+pub fn hover(app: AppHandle, state: State<PopupState>, rect: CssRect, center_x: f64) {
     let Some(win) = app.get_webview_window("system") else { return };
-    if inside {
-        if zone == "bar" && !win.is_visible().unwrap_or(false) {
-            open(&app, &win, "system", center_x.unwrap_or(0.0), false);
-        }
+    if win.is_visible().unwrap_or(false) {
         return;
     }
-    let app2 = app.clone();
+    {
+        let mut i = state.inner.lock().unwrap();
+        i.hover_open = true;
+        i.hover_rect = rect;
+    }
+    open(&app, &win, "system", center_x, false);
+}
+
+fn inside(px: f64, py: f64, x: f64, y: f64, w: f64, h: f64) -> bool {
+    px >= x && px <= x + w && py >= y && py <= y + h
+}
+
+/// Har 120 ms da kursorni tekshiradi: kursor bilan ochilgan tizim paneli,
+/// kursor panel va tizim bo'lagidan 350 ms dan ko'p tashqarida tursa, yopiladi.
+pub fn start_hover_watch(app: AppHandle) {
     std::thread::spawn(move || {
-        std::thread::sleep(Duration::from_millis(380));
-        let st = app2.state::<PopupState>();
-        let keep = {
-            let i = st.inner.lock().unwrap();
-            i.hover_gen != gen || i.hover_bar || i.hover_popup || i.system.pinned
-        };
-        if keep {
-            return;
-        }
-        if let Some(w) = app2.get_webview_window("system") {
-            // Panel ichida bosilgan bo'lsa, u fokusda: boshqa joy bosilganda yopiladi.
-            if !w.is_focused().unwrap_or(false) {
-                let _ = w.hide();
+        let mut outside_since: Option<Instant> = None;
+        loop {
+            std::thread::sleep(Duration::from_millis(120));
+            let st = app.state::<PopupState>();
+            let (active, rect) = {
+                let i = st.inner.lock().unwrap();
+                (i.hover_open && !i.system.pinned, i.hover_rect)
+            };
+            if !active {
+                outside_since = None;
+                continue;
+            }
+            let (Some(win), Some(bar)) = (app.get_webview_window("system"), app.get_webview_window("bar")) else {
+                continue;
+            };
+            if !win.is_visible().unwrap_or(false) || win.is_focused().unwrap_or(false) {
+                outside_since = None;
+                continue;
+            }
+            let Ok(cur) = app.cursor_position() else { continue };
+            let over_popup = match (win.outer_position(), win.outer_size()) {
+                (Ok(p), Ok(s)) => inside(cur.x, cur.y, p.x as f64, p.y as f64, s.width as f64, s.height as f64),
+                _ => false,
+            };
+            let over_seg = match (bar.outer_position(), bar.scale_factor()) {
+                (Ok(p), Ok(k)) => inside(
+                    cur.x,
+                    cur.y,
+                    p.x as f64 + rect.x * k,
+                    // Bo'lak bilan panel orasidagi kichik bo'shliqni ham "ichkari" deb hisoblaymiz.
+                    p.y as f64 + (rect.y - 24.0) * k,
+                    rect.w * k,
+                    (rect.h + 24.0) * k,
+                ),
+                _ => false,
+            };
+            if over_popup || over_seg {
+                outside_since = None;
+            } else {
+                let t = *outside_since.get_or_insert_with(Instant::now);
+                if t.elapsed() >= Duration::from_millis(350) {
+                    outside_since = None;
+                    hide(&app, "system");
+                }
             }
         }
     });
@@ -144,9 +204,9 @@ pub fn set_pinned(app: AppHandle, state: State<PopupState>, name: String, pinned
         if let Some(p) = pop(&mut i, &name) {
             p.pinned = pinned;
         }
-    }
-    if let Some(w) = app.get_webview_window(&name) {
-        let _ = w.set_always_on_top(pinned);
+        if name == "system" && !pinned {
+            i.hover_open = false;
+        }
     }
     let _ = app.emit("pin-changed", json!({ "name": name, "pinned": pinned }));
     pinned
@@ -167,7 +227,7 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
     if let WindowEvent::Focused(false) = event {
         let app = window.app_handle();
         let st = app.state::<PopupState>();
-        let hide = {
+        let do_hide = {
             let mut i = st.inner.lock().unwrap();
             match pop(&mut i, &label) {
                 Some(p) if !p.pinned => {
@@ -177,8 +237,8 @@ pub fn on_window_event(window: &Window, event: &WindowEvent) {
                 _ => false,
             }
         };
-        if hide {
-            let _ = window.hide();
+        if do_hide {
+            hide(app, &label);
         }
     }
 }
